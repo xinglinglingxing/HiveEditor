@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>HiveScript Editor</title>
 <style>
 *{box-sizing:border-box}
@@ -11,6 +11,29 @@ body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#14161
 button,label,input{background:#262a35;color:#eee;border:1px solid #3a4050;border-radius:8px;padding:10px 12px;font:inherit;white-space:nowrap}
 input{flex:1;min-width:0}
 #code{flex:1;min-height:0;width:100%;resize:none;border:0;outline:0;padding:10px;background:#0c0d11;color:#ffd866;font:16px/1.5 monospace;white-space:pre;tab-size:2}
+
+:root{--bg:#1e1e1e;--side:#252526;--line:#3c3c3c;--fg:#ccc;--blue:#007acc}
+body{background:var(--bg);color:var(--fg);font:13px -apple-system,system-ui,sans-serif;padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+.bar{gap:0;padding:0;background:var(--side);border-bottom:1px solid var(--line);scrollbar-width:none;touch-action:manipulation}
+button,label{background:transparent;color:var(--fg);border:0;border-radius:0;padding:10px 12px;touch-action:manipulation}
+button:active,label:active{background:#37373d}
+#top input{flex:1;background:var(--bg);color:#fff;border:0;border-top:1px solid var(--blue);border-radius:0;font-size:16px;min-width:90px}
+#snips button{color:#9cdcfe;font:13px ui-monospace,Menlo,monospace}
+#keys{border-top:1px solid var(--line);border-bottom:0}
+#keys button{min-width:40px;font:17px ui-monospace,Menlo,monospace;border-right:1px solid var(--line)}
+#wrap{flex:1;min-height:0;display:flex}
+#nums{margin:0;padding:10px 8px;min-width:42px;overflow:hidden;text-align:right;color:#858585;font:16px/1.5 ui-monospace,Menlo,monospace}
+#code{background:var(--bg);color:#d4d4d4;font:16px/1.5 ui-monospace,Menlo,monospace;padding-left:8px}
+#act{position:fixed;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));height:56px;display:flex;background:#333;z-index:3}
+#act button{flex:1;color:#858585;font-size:11px;border-top:2px solid transparent;padding:4px}
+#act button b{display:block;font-size:20px;font-weight:400}
+#act button.on{color:#fff;border-top-color:#fff}
+#stat{position:fixed;left:0;right:0;bottom:0;height:calc(22px + env(safe-area-inset-bottom));padding:3px 10px;background:var(--blue);color:#fff;font-size:12px;display:flex;justify-content:space-between;z-index:3}
+#pv{bottom:calc(78px + env(safe-area-inset-bottom))!important;background:var(--bg)!important}
+#tools button.on{color:#fff;box-shadow:inset 0 -2px var(--blue)}
+#msg{padding:6px 10px!important;color:#858585}
+#close{display:none}
+.bar>*{flex-shrink:0}.bar>input{flex-shrink:1}
 </style>
 </head>
 <body>
@@ -165,6 +188,34 @@ $('cv').onclick=e=>{
   const box=$('scroll'),l=box.scrollLeft,b=box.scrollHeight-box.scrollTop;
   keep();draw();box.scrollLeft=l;box.scrollTop=box.scrollHeight-b;
 };
+
+const wrap=document.createElement('div');wrap.id='wrap';code.before(wrap);
+const nums=document.createElement('pre');nums.id='nums';wrap.append(nums,code);
+document.querySelector('.bar').id='top';
+const act=document.createElement('nav');act.id='act';
+const stat=document.createElement('div');stat.id='stat';stat.innerHTML='<span id="pos"></span><span>HiveScript</span>';
+document.body.append(act,stat);
+const mark=b=>[...act.children].forEach(x=>x.classList.toggle('on',x===b));
+for(const [icon,label,run] of [['📄','Código',()=>$('close').onclick()],['✏️','Editor',$('editor').onclick],['▶','Preview',$('view').onclick]]){
+  const b=document.createElement('button');b.innerHTML='<b>'+icon+'</b>'+label;
+  b.onclick=()=>{code.blur();run();mark(b);sync()};act.append(b);
+}
+$('editor').remove();$('view').remove();mark(act.firstChild);
+$('tools').addEventListener('click',e=>{const t=e.target;if(t.tagName==='BUTTON'&&!/Limpar|Gerar/.test(t.textContent))[...$('tools').children].forEach(x=>x.classList.toggle('on',x===t))});
+$('tools').firstChild.classList.add('on');
+$('tools').addEventListener('click',e=>{if(e.target.textContent==='Gerar código'&&$('pv').hidden){mark(act.firstChild);sync()}});
+function sync(){
+  const n=code.value.split('\n').length;
+  nums.textContent=Array.from({length:n},(_,i)=>i+1).join('\n')+'\n\n';
+  nums.scrollTop=code.scrollTop;
+  const before=code.value.slice(0,code.selectionStart).split('\n');
+  $('pos').textContent='Ln '+before.length+', Col '+(before.pop().length+1);
+}
+code.addEventListener('scroll',()=>nums.scrollTop=code.scrollTop);
+for(const ev of ['input','click','keyup','focus','selectionchange'])code.addEventListener(ev,sync);
+document.addEventListener('click',()=>setTimeout(sync));
+$('open').addEventListener('change',()=>setTimeout(sync,200));
+sync();
 </script>
 </body>
 </html>
