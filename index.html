@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<title>HiveScript Editor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#14161c;color:#eee;font:14px system-ui,sans-serif}
+.bar{display:flex;gap:6px;padding:6px;overflow-x:auto;flex-shrink:0}
+button,label,input{background:#262a35;color:#eee;border:1px solid #3a4050;border-radius:8px;padding:10px 12px;font:inherit;white-space:nowrap}
+input{flex:1;min-width:0}
+#code{flex:1;min-height:0;width:100%;resize:none;border:0;outline:0;padding:10px;background:#0c0d11;color:#ffd866;font:16px/1.5 monospace;white-space:pre;tab-size:2}
+</style>
+</head>
+<body>
+<div class="bar"><input id="name" value="meu-nivel" aria-label="Nome do arquivo"><label>Abrir<input id="open" type="file" hidden></label><button id="editor">✎ Editor</button><button id="view">▶ Preview</button><button id="save">Baixar .hive</button><button id="copy">Copiar</button><button id="new">Novo</button></div>
+<div class="bar" id="snips"></div>
+<textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+<div class="bar" id="keys"></div>
+<div id="pv" hidden style="position:fixed;inset:0;background:#0c0d11;display:flex;flex-direction:column">
+<div class="bar"><button id="close">✕ Fechar</button><button id="out">−</button><button id="in">+</button></div>
+<div class="bar" id="tools" hidden></div>
+<div id="msg" style="padding:0 8px;white-space:pre-wrap"></div>
+<div id="scroll" style="flex:1;overflow:auto"><canvas id="cv"></canvas></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js"></script>
+<script type="text/plain" id="api">
+local out, D = {}, {}
+setmetatable(D,{__index=function() return D end,__call=function() return D end})
+local function stub(t) return setmetatable(t or {},{__index=function() return D end}) end
+local function add(k,x,y,t) local o=stub{k=k,x=tonumber(x) or 0,y=tonumber(y) or 0,t=t}; out[#out+1]=o; return o end
+local function simple(k) return {new=function(x,y) return add(k,x,y) end} end
+local function typed(k) return {new=function(t,x,y) return add(k,x,y,t) end} end
+Block=simple("Block") Spike=simple("Spike") Saw=simple("Saw") Coin=simple("Coin")
+Orb=typed("Orb") Pad=typed("Pad") Portal=typed("Portal") Object=typed("Object")
+Portal.Speed=function(s,x,y) return add("Portal",x,y,s) end
+Text={new=function(t,x,y) return add("Text",x,y,t) end}
+Block.fill=function(a,b,c,d)
+  for x=a,c or a do for y=b,d or b do add("Block",x,y) assert(#out<20000,"objetos demais") end end
+  return D
+end
+Color=stub{new=function(r,g,b) return {r,g,b} end}
+Group={new=function() return stub{Add=function() end} end}
+local function ev(x) if type(x)=="number" then add("Event",x,0) end end
+Hive={Level={new=function() return stub{At=function(_,x) ev(x) end,Export=function() end} end}}
+js,require,package,io,os,load,loadfile,dofile=nil
+debug.sethook(function() error("loop muito longo",2) end,"",5000000)
+local hook=debug.sethook
+debug=nil
+local a,b=...
+local f=b or a
+local ok,err=pcall(f)
+hook()
+local r={ok and "" or tostring(err)}
+for _,o in ipairs(out) do
+  local c=type(o.Color)=="table" and type(o.Color[1])=="number" and string.format("rgb(%s,%s,%s)",o.Color[1],o.Color[2],o.Color[3]) or ""
+  r[#r+1]=table.concat({o.k,o.x,o.y,c,tostring(o.t or ""):gsub("%s"," ")},"\t")
+end
+return table.concat(r,"\n")
+</script>
+<script>
+const $=id=>document.getElementById(id), code=$('code'), name=$('name');
+const template=`local level = Hive.Level.new("Meu Nivel")
+level.Mode = "Cube"
+level.Speed = 1
+
+Block.fill(0, 0, 20, 0)
+Spike.new(8, 1)
+
+level:At(10, function()
+
+end)
+
+level:Export("meu-nivel.gdlvl")
+`;
+const snips={
+Bloco:'Block.new(x, y)',Preencher:'Block.fill(x1, y1, x2, y2)',Espinho:'Spike.new(x, y)',Serra:'Saw.new(x, y)',Moeda:'Coin.new(x, y)',
+Orb:'Orb.new(type, x, y)',Pad:'Pad.new(type, x, y)',Portal:'Portal.new(type, x, y)',Texto:'Text.new()',Objeto:'Object.new(id, x, y)',
+Cor:'Color.new(255, 255, 255)',Fundo:'Color.Background:Set(0, 0, 0)',Grupo:'local g = Group.new()\ng:Add(obj)',
+Evento:'level:At(10, function()\n  \nend)',Esperar:'task.wait(1)',Mover:'g:Move(0, 2, 1)',Girar:'g:Rotate(360, center, 1)',Fade:'g:Fade(0, 1)',
+For:'for i = 1, 10 do\n  \nend',If:'if cond then\n  \nend',Funcao:'local function f()\n  \nend'
+};
+const store=()=>{try{localStorage.setItem('hive',JSON.stringify([name.value,code.value]))}catch(e){}};
+const insert=t=>{code.focus();code.setRangeText(t,code.selectionStart,code.selectionEnd,'end');store()};
+function button(box,label,fn){const b=document.createElement('button');b.textContent=label;b.onpointerdown=e=>e.preventDefault();b.onclick=fn;$(box).append(b)}
+for(const [k,v] of Object.entries(snips))button('snips',k,()=>insert(v));
+for(const k of ['Tab','(',')','"','=',':','.',',','{','}','+','-','*','/'])button('keys',k,()=>insert(k==='Tab'?'  ':k));
+code.value=template;
+try{const s=JSON.parse(localStorage.getItem('hive'));if(s)[name.value,code.value]=s}catch(e){}
+code.oninput=name.oninput=store;
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([code.value],{type:'text/plain'}));a.download=(name.value||'nivel')+'.hive';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('copy').onclick=()=>navigator.clipboard.writeText(code.value).catch(()=>{code.select();document.execCommand('copy')});
+$('open').onchange=async e=>{const f=e.target.files[0];if(f){code.value=await f.text();name.value=f.name.replace(/\.[^.]*$/,'');store()}e.target.value=''};
+$('new').onclick=()=>{if(confirm('Apagar o código atual?')){code.value=template;store()}};
+let zoom=30, objs=[];
+function draw(){
+  const cv=$('cv'), c=cv.getContext('2d'), box=$('scroll');
+  let mx=20,my=8,ly=0;for(const o of objs){mx=Math.max(mx,o.x+3);my=Math.max(my,o.y+3);ly=Math.min(ly,o.y)}
+  if(editing){mx+=20;my+=4}
+  const z=Math.min(zoom,16000/mx,4000/(my-ly));geo={z};
+  cv.width=mx*z;cv.height=Math.max(box.clientHeight-20,(my-ly)*z);
+  const base=cv.height+(ly-1)*z;geo.base=base;
+  c.fillStyle='#333b55';c.fillRect(0,base+z,cv.width,cv.height);
+  c.font=z*.4+'px sans-serif';
+  if(editing){c.fillStyle='#fff2';for(let i=0;i<=mx;i++)c.fillRect(i*z,0,1,cv.height);for(let y=base+z;y>0;y-=z)c.fillRect(0,y,cv.width,1)}
+  const colors={Block:'#4aa3ff',Spike:'#ff5c5c',Saw:'#bbb',Coin:'#ffd700',Orb:'#ffb000',Pad:'#ff66cc',Portal:'#7dff7d',Object:'#999',Text:'#fff'};
+  for(const o of objs){
+    const x=o.x*z,y=base-o.y*z;c.fillStyle=o.color||colors[o.k];c.beginPath();
+    if(o.k==='Event'){c.fillStyle='#fff6';c.fillRect(x,0,1,cv.height);continue}
+    if(o.k==='Text'){c.fillText(o.t,x,y+z/2);continue}
+    if(o.k==='Spike'){c.moveTo(x,y+z);c.lineTo(x+z/2,y);c.lineTo(x+z,y+z)}
+    else if(o.k==='Saw'||o.k==='Coin'||o.k==='Orb')c.arc(x+z/2,y+z/2,z*.4,0,7);
+    else if(o.k==='Pad')c.rect(x,y+z*.75,z,z*.25);
+    else if(o.k==='Portal')c.ellipse(x+z/2,y,z*.4,z,0,0,7);
+    else c.rect(x+1,y+1,z-2,z-2);
+    c.fill();
+    if(o.t){c.fillStyle='#fff';c.fillText(o.t,x,y)}
+  }
+}
+function preview(){
+  editing=false;$('tools').hidden=true;$('pv').hidden=false;$('pv').style.display='flex';objs=[];
+  try{
+    const run=fengari.load($('api').textContent);
+    const user=fengari.load(code.value);
+    const [err,...lines]=String(run.call(null,user)).split('\n');
+    objs=lines.map(l=>{const [k,x,y,color,t]=l.split('\t');return{k,x:+x,y:+y,color,t}});
+    $('msg').textContent=err?'Erro: '+err:objs.length+' itens. Preview aproximado, sem animações.';
+  }catch(e){$('msg').textContent='Erro: '+(window.fengari?e.message||e:'sem internet para carregar o interpretador')}
+  draw();$('scroll').scrollTop=1e6;
+}
+$('view').onclick=preview;
+$('close').onclick=()=>{$('pv').hidden=true;$('pv').style.display='none'};
+$('in').onclick=()=>{zoom=Math.min(80,zoom*1.3);draw()};
+$('out').onclick=()=>{zoom=Math.max(8,zoom/1.3);draw()};
+$('close').onclick();
+let editing=false, geo, tool='Block', placed=[];
+try{placed=JSON.parse(localStorage.getItem('hiveObjs'))||[]}catch(e){}
+const types={Orb:'Yellow',Pad:'Yellow',Portal:'Ship'};
+const keep=()=>{try{localStorage.setItem('hiveObjs',JSON.stringify(placed))}catch(e){}};
+function setTool(t,label){
+  if(t in types){const v=prompt('Tipo de '+label,types[t]);if(v)types[t]=v.replace(/["\\\n]/g,'')}
+  tool=t;$('msg').textContent='Ferramenta: '+label+(types[t]?' ('+types[t]+')':'')+'. Toque na grade; arraste para rolar.';
+}
+for(const [t,l] of [['Block','Bloco'],['Spike','Espinho'],['Saw','Serra'],['Coin','Moeda'],['Orb','Orb'],['Pad','Pad'],['Portal','Portal'],['','Apagar']])button('tools',l,()=>setTool(t,l));
+button('tools','Limpar',()=>{if(confirm('Apagar tudo do editor?')){placed=[];objs=placed;keep();draw()}});
+button('tools','Gerar código',()=>{
+  if(!confirm('Substituir o código atual pelo do editor?'))return;
+  const file=(name.value||'nivel').replace(/["\\]/g,'');
+  const lines=[...placed].sort((a,b)=>a.x-b.x||a.y-b.y).map(o=>`${o.k}.new(${o.t?`"${o.t}", `:''}${o.x}, ${o.y})`);
+  code.value=`local level = Hive.Level.new("${file}")\nlevel.Mode = "Cube"\nlevel.Speed = 1\n\n${lines.join('\n')}\n\nlevel:Export("${file}.gdlvl")\n`;
+  store();$('close').onclick();
+});
+$('editor').onclick=()=>{
+  editing=true;$('pv').hidden=false;$('pv').style.display='flex';$('tools').hidden=false;
+  objs=placed;setTool('Block','Bloco');draw();$('scroll').scrollTop=1e6;$('scroll').scrollLeft=0;
+};
+$('cv').onclick=e=>{
+  if(!editing)return;
+  const x=Math.floor(e.offsetX/geo.z),y=Math.ceil((geo.base-e.offsetY)/geo.z);
+  if(y<0)return;
+  const i=placed.findIndex(o=>o.x===x&&o.y===y);
+  if(i>=0)placed.splice(i,1);
+  if(tool)placed.push({k:tool,x,y,t:types[tool]});
+  const box=$('scroll'),l=box.scrollLeft,b=box.scrollHeight-box.scrollTop;
+  keep();draw();box.scrollLeft=l;box.scrollTop=box.scrollHeight-b;
+};
+</script>
+</body>
+</html>
