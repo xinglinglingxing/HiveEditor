@@ -1,0 +1,38 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  desktop:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - run: gradle :desktop:jar
+      - run: jpackage --type app-image --name HiveEditor --input desktop/build/libs --main-jar HiveEditor.jar --dest out
+      - if: runner.os == 'Linux'
+        run: tar -czf HiveEditor-linux.tar.gz -C out HiveEditor
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with: { name: HiveEditor-linux, path: HiveEditor-linux.tar.gz }
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with: { name: HiveEditor-jar, path: desktop/build/libs/HiveEditor.jar }
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with: { name: HiveEditor-windows, path: out }
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - run: gradle :android:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: HiveEditor-apk, path: android/build/outputs/apk/debug/*.apk }
